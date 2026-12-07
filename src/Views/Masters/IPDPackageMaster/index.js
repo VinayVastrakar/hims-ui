@@ -1,0 +1,876 @@
+import { useState, useEffect } from "react";
+import Popup from "../../../Components/popup";
+import LoadingScreen from "../../../Components/Loading/index";
+import Pagination, { DEFAULT_ITEMS_PER_PAGE } from "../../../Components/Pagination";
+import { getRequest, postRequest, putRequest } from "../../../service/apiService";
+import { MAS_DEPARTMENT, FILTER_OPD_DEPT } from "../../../config/apiConfig";
+
+const IPDPackageMaster = () => {
+  const [data, setData] = useState([]);
+  const [formData, setFormData] = useState({
+    packageName: "",
+    packageTypeId: "",
+    departmentId: "",
+    stayDays: "",
+  });
+  
+  // Categories configuration from API
+  const [categoriesConfig, setCategoriesConfig] = useState([]);
+  const [serviceCategories, setServiceCategories] = useState([]);
+  
+  // Department data from API
+  const [departmentData, setDepartmentData] = useState([]);
+  
+  // Admission Categories from API
+  const [admissionCategories, setAdmissionCategories] = useState([]);
+  
+  const [confirmDialog, setConfirmDialog] = useState({
+    isOpen: false,
+    id: null,
+    newStatus: "",
+    name: ""
+  });
+
+  const [showForm, setShowForm] = useState(false);
+  const [editingRecord, setEditingRecord] = useState(null);
+  const [isFormValid, setIsFormValid] = useState(false);
+  const [popupMessage, setPopupMessage] = useState(null);
+  const [saving, setSaving] = useState(false);
+  const [loading, setLoading] = useState(false);
+  const [formLoading, setFormLoading] = useState(false);
+  
+  // Filter states
+  const [searchQuery, setSearchQuery] = useState("");
+  
+  // Pagination
+  const [currentPage, setCurrentPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(0);
+  const [totalItems, setTotalItems] = useState(0);
+  const itemsPerPage = DEFAULT_ITEMS_PER_PAGE;
+  
+  const hospitalId = sessionStorage.getItem("hospitalId");
+
+  // ================= API CALLS =================
+
+  // Fetch Admission Categories
+  const fetchAdmissionCategories = async () => {
+    try {
+      const response = await getRequest("/master/masAdmissionCategory/getAll/0");
+      if (response.status === 200 && Array.isArray(response.response)) {
+        const activeCategories = response.response.filter(
+          (cat) => cat.status?.toLowerCase() === "y"
+        );
+        setAdmissionCategories(activeCategories);
+        return activeCategories;
+      } else {
+        setAdmissionCategories([]);
+        return [];
+      }
+    } catch (error) {
+      console.error("Error fetching Admission Categories:", error);
+      setAdmissionCategories([]);
+      return [];
+    }
+  };
+
+  // Fetch Departments (OPD type)
+  const fetchDepartments = async () => {
+    try {
+      const response = await getRequest(`${MAS_DEPARTMENT}/getAll/1`);
+      if (response.status === 200 && Array.isArray(response.response)) {
+        const filteredDepartments = response.response.filter(
+          (dept) => dept.departmentTypeName === FILTER_OPD_DEPT && dept.status?.toLowerCase() === "y"
+        );
+        setDepartmentData(filteredDepartments);
+        return filteredDepartments;
+      } else {
+        setDepartmentData([]);
+        return [];
+      }
+    } catch (error) {
+      console.error("Error fetching Department data:", error);
+      setDepartmentData([]);
+      return [];
+    }
+  };
+
+  // Fetch IPD Packages
+  const fetchIPDPackages = async (page = 0) => {
+    setLoading(true);
+    try {
+      const response = await getRequest(`/master/ipdPackage/getAll/0?page=${page}&size=${itemsPerPage}`);
+      
+      if (response.status === 200 && response.response) {
+        let packages = [];
+        if (Array.isArray(response.response)) {
+          packages = response.response;
+        } else if (response.response.content) {
+          packages = response.response.content;
+          setTotalPages(response.response.totalPages || 0);
+          setTotalItems(response.response.totalElements || 0);
+        } else {
+          packages = [];
+        }
+        
+        const transformedData = packages.map(pkg => ({
+          id: pkg.packageId,
+          packageName: pkg.packageName,
+          type: pkg.type,
+          departmentId: pkg.departmentId,
+          departmentName: pkg.departmentName,
+          stay: pkg.stay,
+          inclusions: pkg.inclusions,
+          exclusions: pkg.exclusions,
+          lastUpdateDate: pkg.lastUpdate,
+          status: pkg.status
+        }));
+        
+        setData(transformedData);
+        if (!response.response.content) {
+          setTotalPages(Math.ceil(transformedData.length / itemsPerPage));
+          setTotalItems(transformedData.length);
+        }
+      } else {
+        setData([]);
+        setTotalPages(0);
+        setTotalItems(0);
+      }
+    } catch (error) {
+      console.error("Error fetching IPD Packages:", error);
+      setData([]);
+      setTotalPages(0);
+      setTotalItems(0);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Fetch Service Categories for package components
+  const fetchServiceCategories = async () => {
+    try {
+      const response = await getRequest("/master/ipdServiceCategory/getAll/1");
+      if (response.status === 200 && Array.isArray(response.response)) {
+        const categories = response.response
+          .filter(cat => cat.status?.toLowerCase() === "y")
+          .map(cat => ({
+            categoryId: cat.categoryId,
+            categoryName: cat.categoryName,
+            categoryCode: cat.categoryCode,
+            displayOrder: cat.displayOrder
+          }))
+          .sort((a, b) => a.displayOrder - b.displayOrder);
+        
+        setServiceCategories(categories);
+        
+        // Initialize categories config with fetched categories
+        const initialConfig = categories.map(cat => ({
+          serviceCategoryId: cat.categoryId,
+          categoryName: cat.categoryName,
+          days: "",
+          limitAmount: "",
+          includedFlag: "n"
+        }));
+        setCategoriesConfig(initialConfig);
+        return categories;
+      } else {
+        setServiceCategories([]);
+        return [];
+      }
+    } catch (error) {
+      console.error("Error fetching service categories:", error);
+      setServiceCategories([]);
+      return [];
+    }
+  };
+
+  // Fetch single package by ID for editing
+  const fetchPackageById = async (id) => {
+    setFormLoading(true);
+    try {
+      const response = await getRequest(`/master/ipdPackage/getById/${id}`);
+      if (response.status === 200 && response.response) {
+        const packageData = response.response;
+        
+        // Find matching admission category ID based on package type name
+        const matchedCategory = admissionCategories.find(
+          cat => cat.admissionCategoryName === packageData.type
+        );
+        
+        // Find matching department ID based on department name
+        const matchedDepartment = departmentData.find(
+          dept => dept.departmentName === packageData.departmentName
+        );
+        
+        // Set form data
+        setFormData({
+          packageName: packageData.packageName || "",
+          packageTypeId: matchedCategory?.admissionCategoryId?.toString() || "",
+          departmentId: matchedDepartment?.id?.toString() || "",
+          stayDays: packageData.stay?.toString() || "",
+        });
+        
+        // If package has inclusion responses, populate categories config
+        if (packageData.masIpdPackageInclusionResponses && Array.isArray(packageData.masIpdPackageInclusionResponses)) {
+          // Create a map of serviceCategoryId to inclusion data for quick lookup
+          const inclusionMap = {};
+          packageData.masIpdPackageInclusionResponses.forEach(item => {
+            inclusionMap[item.serviceCategoryId] = item;
+          });
+          
+          const config = serviceCategories.map(cat => {
+            const existing = inclusionMap[cat.categoryId];
+            return {
+              serviceCategoryId: cat.categoryId,
+              categoryName: cat.categoryName,
+              days: existing?.limitQty?.toString() || "",
+              limitAmount: existing?.limitAmount?.toString() || "",
+              includedFlag: existing?.includedFlag || "n"
+            };
+          });
+          setCategoriesConfig(config);
+        } else {
+          // Reset to default if no inclusions
+          const resetConfig = serviceCategories.map(cat => ({
+            serviceCategoryId: cat.categoryId,
+            categoryName: cat.categoryName,
+            days: "",
+            limitAmount: "",
+            includedFlag: "n"
+          }));
+          setCategoriesConfig(resetConfig);
+        }
+        
+        setIsFormValid(true);
+      }
+    } catch (error) {
+      console.error("Error fetching package details:", error);
+      showPopup("Error loading package details", "error");
+    } finally {
+      setFormLoading(false);
+    }
+  };
+
+  // ================= EFFECTS =================
+  useEffect(() => {
+    const loadInitialData = async () => {
+      await Promise.all([
+        fetchAdmissionCategories(),
+        fetchDepartments(),
+        fetchServiceCategories(),
+        fetchIPDPackages(0)
+      ]);
+    };
+    loadInitialData();
+  }, []);
+
+  // ================= FORM HANDLERS =================
+  const handleInputChange = (e) => {
+    const { name, value } = e.target;
+    const updatedForm = { ...formData, [name]: value };
+    setFormData(updatedForm);
+    
+    validateForm(updatedForm);
+  };
+  
+  const validateForm = (formDataToValidate) => {
+    const isValid = formDataToValidate.packageName &&
+      formDataToValidate.packageTypeId &&
+      formDataToValidate.departmentId &&
+      formDataToValidate.stayDays;
+    setIsFormValid(!!isValid);
+  };
+  
+  // Category table handlers
+  const handleCategoryIncludeChange = (index, checked) => {
+    const updated = [...categoriesConfig];
+    updated[index].includedFlag = checked ? "y" : "n";
+    setCategoriesConfig(updated);
+  };
+  
+  const handleCategoryDaysChange = (index, value) => {
+    const updated = [...categoriesConfig];
+    updated[index].days = value;
+    setCategoriesConfig(updated);
+  };
+  
+  const handleCategoryAmountChange = (index, value) => {
+    const updated = [...categoriesConfig];
+    updated[index].limitAmount = value;
+    setCategoriesConfig(updated);
+  };
+  
+  // Generate inclusions/exclusions text from config
+  const generateInclusionExclusionText = () => {
+    const inclusions = [];
+    const exclusions = [];
+    
+    categoriesConfig.forEach(item => {
+      if (item.includedFlag === "y") {
+        let inclusionText = item.categoryName;
+        if (item.limitAmount && item.days) {
+          inclusionText += ` (Limit: ${item.limitAmount}, Days: ${item.days})`;
+        } else if (item.limitAmount) {
+          inclusionText += ` (Limit: ${item.limitAmount})`;
+        } else if (item.days) {
+          inclusionText += ` (Days: ${item.days})`;
+        }
+        inclusions.push(inclusionText);
+      } else if (item.includedFlag === "n" && item.categoryName) {
+        exclusions.push(item.categoryName);
+      }
+    });
+    
+    return {
+      inclusionsText: inclusions.join(", "),
+      exclusionsText: exclusions.join(", ")
+    };
+  };
+  
+  const resetForm = () => {
+    setFormData({
+      packageName: "",
+      packageTypeId: "",
+      departmentId: "",
+      stayDays: "",
+    });
+    
+    // Reset categories config
+    const resetConfig = serviceCategories.map(cat => ({
+      serviceCategoryId: cat.categoryId,
+      categoryName: cat.categoryName,
+      days: "",
+      limitAmount: "",
+      includedFlag: "n"
+    }));
+    setCategoriesConfig(resetConfig);
+    setIsFormValid(false);
+    setEditingRecord(null);
+    setFormLoading(false);
+  };
+  
+  // ================= SAVE =================
+  const handleSave = async (e) => {
+    e.preventDefault();
+    
+    if (!isFormValid || saving) {
+      return;
+    }
+
+    setSaving(true);
+    
+    // Prepare inclusion list - send ALL categories with their includedFlag status
+    const masIpdPackageInclusionRequestList = categoriesConfig.map(item => ({
+      serviceCategoryId: parseInt(item.serviceCategoryId, 10),
+      days: item.days ? parseInt(item.days, 10) : 0,
+      limitAmount: item.limitAmount ? parseFloat(item.limitAmount) : 0,
+      includedFlag: item.includedFlag
+    }));
+    
+    const payload = {
+      packageName: formData.packageName,
+      packageTypeId: parseInt(formData.packageTypeId, 10),
+      departmentId: parseInt(formData.departmentId, 10),
+      stayDays: parseInt(formData.stayDays, 10),
+      generatedInclusions: generateInclusionExclusionText().inclusionsText,
+      generatedExclusions: generateInclusionExclusionText().exclusionsText,
+      masIpdPackageInclusionRequestList: masIpdPackageInclusionRequestList
+    };
+    
+    try {
+      let response;
+      if (editingRecord) {
+        response = await putRequest(
+          `/master/ipdPackage/update/${editingRecord.id}`,
+          payload
+        );
+        if (response.status === 200) {
+          setPopupMessage({
+            message: "Package updated successfully!",
+            type: "success",
+            onClose: () => {
+              setPopupMessage(null);
+              resetForm();
+              fetchIPDPackages(currentPage - 1);
+              setShowForm(false);
+            }
+          });
+        } else {
+          throw new Error(response.message || "Update failed");
+        }
+      } else {
+        response = await postRequest("/master/ipdPackage/create", payload);
+        if (response.status === 200 || response.status === 201) {
+          setPopupMessage({
+            message: "Package added successfully!",
+            type: "success",
+            onClose: () => {
+              setPopupMessage(null);
+              resetForm();
+              fetchIPDPackages(0);
+              setShowForm(false);
+            }
+          });
+        } else {
+          throw new Error(response.message || "Save failed");
+        }
+      }
+    } catch (error) {
+      console.error("Error saving record:", error);
+      showPopup(
+        error.response?.data?.message || error.message || "Failed to save changes",
+        "error"
+      );
+    } finally {
+      setSaving(false);
+    }
+  };
+  
+  // ================= EDIT =================
+  const handleEdit = async (rec) => {
+    setShowForm(true);
+    setEditingRecord(rec);
+    await fetchPackageById(rec.id);
+  };
+  
+  // ================= STATUS SWITCH =================
+  const handleSwitchChange = (id, currentStatus, name) => {
+    const newStatus = currentStatus?.toLowerCase() === "y" ? "n" : "y";
+    setConfirmDialog({
+      isOpen: true,
+      id: id,
+      newStatus,
+      name: name
+    });
+  };
+  
+  const handleConfirm = async (confirmed) => {
+    if (confirmed && confirmDialog.id !== null) {
+      setSaving(true);
+      
+      try {
+        const response = await putRequest(
+          `/master/ipdPackage/status/${confirmDialog.id}?status=${confirmDialog.newStatus}`
+        );
+        
+        if (response && response.status === 200) {
+          setPopupMessage({
+            message: `Package "${confirmDialog.name}" ${
+              confirmDialog.newStatus?.toLowerCase() === "y" ? "activated" : "deactivated"
+            } successfully!`,
+            type: "success",
+            onClose: () => {
+              setPopupMessage(null);
+              resetForm();
+              fetchIPDPackages(currentPage - 1);
+              setCurrentPage(1);
+            },
+          });
+        } else {
+          throw new Error(response.message || "Failed to update status");
+        }
+      } catch (error) {
+        console.error("Error updating status:", error);
+        showPopup("Failed to update status", "error");
+      } finally {
+        setSaving(false);
+      }
+    }
+    
+    setConfirmDialog({ 
+      isOpen: false, 
+      id: null, 
+      newStatus: "", 
+      name: "" 
+    });
+  };
+  
+  const showPopup = (message, type, onCloseCallback = null) => {
+    setPopupMessage({ message, type, onClose: () => {
+                setPopupMessage(null);
+                if (onCloseCallback) onCloseCallback();
+            } });
+  };
+  
+  const handleCancel = () => {
+    resetForm();
+    setShowForm(false);
+  };
+  
+  const handleRefresh = () => {
+    setSearchQuery("");
+    setCurrentPage(1);
+    fetchIPDPackages(0);
+  };
+  
+  const handlePageChange = (page) => {
+    setCurrentPage(page);
+    fetchIPDPackages(page - 1);
+  };
+  
+  // ================= DATE FORMATTING =================
+  const formatDate = (dateString) => {
+    if (!dateString) return "N/A";
+    const d = new Date(dateString);
+    return `${String(d.getDate()).padStart(2, "0")}/${String(
+      d.getMonth() + 1
+    ).padStart(2, "0")}/${d.getFullYear()}`;
+  };
+  
+  // Live preview for form
+  const livePreview = generateInclusionExclusionText();
+  
+  // Filter and paginate data
+  const filteredData = data.filter((rec) =>
+    rec.packageName?.toLowerCase().includes(searchQuery.toLowerCase())
+  );
+  
+  const currentItems = filteredData.slice(
+    (currentPage - 1) * itemsPerPage,
+    currentPage * itemsPerPage
+  );
+  
+  // ================= UI =================
+  return (
+    <div className="content-wrapper">
+      <div className="row">
+        {loading && <LoadingScreen />}
+        <div className="col-12 grid-margin stretch-card">
+          <div className="card form-card">
+            <div className="card-header d-flex justify-content-between align-items-center">
+              <h4 className="card-title">IPD Package Master</h4>
+              
+              <div className="d-flex align-items-center">
+                {!showForm ? (
+                  <>
+                    <input
+                      type="text"
+                      className="form-control me-2"
+                      placeholder="Search by package name..."
+                      value={searchQuery}
+                      onChange={(e) => {
+                        setSearchQuery(e.target.value);
+                        setCurrentPage(1);
+                      }}
+                      style={{ width: "250px" }}
+                    />
+                    
+                    <button
+                      className="btn btn-success me-2"
+                      onClick={() => {
+                        resetForm();
+                        setShowForm(true);
+                      }}
+                    >
+                      Add
+                    </button>
+                    
+                    <button className="btn btn-success flex-shrink-0" onClick={handleRefresh}>
+                      Show All
+                    </button>
+                  </>
+                ) : (
+                  <button 
+                    type="button" 
+                    className="btn btn-secondary" 
+                    onClick={handleCancel}
+                  >
+                    Back
+                  </button>
+                )}
+              </div>
+            </div>
+            
+            <div className="card-body">
+              {!showForm ? (
+                <>
+                  {/* Table Section */}
+                  <div className="table-responsive packagelist">
+                    <table className="table table-bordered table-hover align-middle">
+                      <thead className="table-light">
+                        <tr>
+                          <th>Package Name</th>
+                          <th>Type</th>
+                          <th>Department</th>
+                          <th>Stay (Days)</th>
+                          <th>Inclusions</th>
+                          <th>Exclusions</th>
+                          <th>Last Update</th>
+                          <th>Status</th>
+                          <th>Edit</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {currentItems.length > 0 ? (
+                          currentItems.map((rec) => (
+                            <tr key={rec.id}>
+                              <td style={{ textTransform: "capitalize" }}>{rec.packageName || '-'}</td>
+                              <td>{rec.type || '-'}</td>
+                              <td>{rec.departmentName || '-'}</td>
+                              <td>{rec.stay || '-'}</td>
+                              <td>{rec.inclusions || '-'}</td>
+                              <td>{rec.exclusions || '-'}</td>
+                              <td>{formatDate(rec.lastUpdateDate)}</td>
+                              <td>
+                                <div className="form-check form-switch">
+                                  <input
+                                    className="form-check-input"
+                                    type="checkbox"
+                                    checked={rec.status?.toLowerCase() === "y"}
+                                    onChange={() => handleSwitchChange(
+                                      rec.id,
+                                      rec.status,
+                                      rec.packageName
+                                    )}
+                                    id={`switch-${rec.id}`}
+                                  />
+                                  <label
+                                    className="form-check-label ms-2"
+                                    htmlFor={`switch-${rec.id}`}
+                                  >
+                                    {rec.status?.toLowerCase() === "y" ? "Active" : "Inactive"}
+                                  </label>
+                                </div>
+                              </td>
+                              <td>
+                                <button
+                                  className="btn btn-success btn-sm"
+                                  onClick={() => handleEdit(rec)}
+                                  disabled={rec.status?.toLowerCase() !== "y"}
+                                >
+                                  <i className="fa fa-pencil"></i>
+                                </button>
+                              </td>
+                            </tr>
+                          ))
+                        ) : (
+                          <tr>
+                            <td colSpan="9" className="text-center">No Records Found</td>
+                          </tr>
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                  
+                  {/* Pagination */}
+                  {totalPages > 0 && (
+                    <Pagination
+                      totalItems={totalItems}
+                      itemsPerPage={itemsPerPage}
+                      currentPage={currentPage}
+                      onPageChange={handlePageChange}
+                    />
+                  )}
+                </>
+              ) : (
+                /* Form Section */
+                <>
+                  {formLoading && <LoadingScreen />}
+                  <form className="row" onSubmit={handleSave}>
+                    <div className="form-group col-md-6 mt-3">
+                      <label>
+                        Package Name <span className="text-danger">*</span>
+                      </label>
+                      <input
+                        type="text"
+                        className="form-control mt-1"
+                        name="packageName"
+                        placeholder="Enter package name"
+                        value={formData.packageName}
+                        onChange={handleInputChange}
+                        required
+                        disabled={formLoading}
+                      />
+                    </div>
+                    
+                    <div className="form-group col-md-6 mt-3">
+                      <label>
+                        Package Type <span className="text-danger">*</span>
+                      </label>
+                      <select
+                        className="form-select mt-1"
+                        name="packageTypeId"
+                        value={formData.packageTypeId}
+                        onChange={handleInputChange}
+                        required
+                        disabled={formLoading}
+                      >
+                        <option value="">Select Package Type</option>
+                        {admissionCategories.map((category) => (
+                          <option key={category.admissionCategoryId} value={category.admissionCategoryId}>
+                            {category.admissionCategoryName}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    
+                    <div className="form-group col-md-6 mt-3">
+                      <label>
+                        Department <span className="text-danger">*</span>
+                      </label>
+                      <select
+                        className="form-select mt-1"
+                        name="departmentId"
+                        value={formData.departmentId}
+                        onChange={handleInputChange}
+                        required
+                        disabled={formLoading}
+                      >
+                        <option value="">Select Department</option>
+                        {departmentData.map((dept) => (
+                          <option key={dept.id} value={dept.id.toString()}>
+                            {dept.departmentName}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    
+                    <div className="form-group col-md-6 mt-3">
+                      <label>
+                        Stay (Days) <span className="text-danger">*</span>
+                      </label>
+                      <input
+                        type="number"
+                        className="form-control mt-1"
+                        name="stayDays"
+                        placeholder="Enter number of days"
+                        value={formData.stayDays}
+                        onChange={handleInputChange}
+                        required
+                        disabled={formLoading}
+                      />
+                    </div>
+                    
+                    {/* Categories Table */}
+                    <div className="col-12 mt-4">
+                      <label className="fw-bold mb-2">Package Components</label>
+                      <div className="table-responsive">
+                        <table className="table table-bordered align-middle">
+                          <thead className="table-light">
+                            <tr>
+                              <th style={{ width: "80px" }}>Include</th>
+                              <th>Category</th>
+                              <th>Limit Amount (₹)</th>
+                              <th>Limit Days</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {categoriesConfig.map((item, idx) => (
+                              <tr key={idx}>
+                                <td className="text-center">
+                                  <input
+                                    type="checkbox"
+                                    className="form-check-input"
+                                    checked={item.includedFlag === "y"}
+                                    onChange={(e) => handleCategoryIncludeChange(idx, e.target.checked)}
+                                    disabled={formLoading}
+                                  />
+                                </td>
+                                <td>{item.categoryName}</td>
+                                <td>
+                                  <input
+                                    type="text"
+                                    className="form-control"
+                                    placeholder="Enter limit amount"
+                                    value={item.limitAmount}
+                                    onChange={(e) => handleCategoryAmountChange(idx, e.target.value)}
+                                    disabled={formLoading}
+                                  />
+                                </td>
+                                <td>
+                                  <input
+                                    type="text"
+                                    className="form-control"
+                                    placeholder="Enter days limit"
+                                    value={item.days}
+                                    onChange={(e) => handleCategoryDaysChange(idx, e.target.value)}
+                                    disabled={formLoading}
+                                  />
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                    
+                    {/* Live Preview */}
+                    <div className="col-md-6 mt-3">
+                      <div className="card p-3 bg-light">
+                        <strong>Generated Inclusions:</strong>
+                        <p className="mt-2 mb-0">{livePreview.inclusionsText || "None"}</p>
+                      </div>
+                    </div>
+                    <div className="col-md-6 mt-3">
+                      <div className="card p-3 bg-light">
+                        <strong>Generated Exclusions:</strong>
+                        <p className="mt-2 mb-0">{livePreview.exclusionsText || "None"}</p>
+                      </div>
+                    </div>
+                    
+                    <div className="form-group col-md-12 mt-3 d-flex justify-content-end">
+                      <button
+                        type="submit"
+                        className="btn btn-primary me-2"
+                        disabled={!isFormValid || saving || formLoading}
+                      >
+                        {saving ? "Saving..." : editingRecord ? "Update" : "Save"}
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-danger"
+                        onClick={handleCancel}
+                        disabled={saving || formLoading}
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </form>
+                </>
+              )}
+              
+              {/* Popup Message */}
+              {popupMessage && (
+                <Popup 
+                  message={popupMessage.message} 
+                  type={popupMessage.type} 
+                  onClose={popupMessage.onClose} 
+                />
+              )}
+              
+              {/* Confirmation Dialog */}
+              {confirmDialog.isOpen && (
+                <div className="modal d-block" style={{ backgroundColor: 'rgba(0,0,0,0.5)' }}>
+                  <div className="modal-dialog">
+                    <div className="modal-content">
+                      <div className="modal-body">
+                        Are you sure you want to{" "}
+                        {confirmDialog.newStatus?.toLowerCase() === "y" ? "activate" : "deactivate"}{" "}
+                        <strong>{confirmDialog.name}</strong>?
+                      </div>
+                      <div className="modal-footer">
+                        <button
+                          className="btn btn-secondary"
+                          onClick={() => handleConfirm(false)}
+                        >
+                          No
+                        </button>
+                        <button
+                          className="btn btn-primary"
+                          onClick={() => handleConfirm(true)}
+                        >
+                          Yes
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+export default IPDPackageMaster;

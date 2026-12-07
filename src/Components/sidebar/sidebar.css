@@ -1,0 +1,317 @@
+.sidebar {
+  background: linear-gradient(180deg, #0f172a 0%, #1e293b 100%) !important;
+  border-right: 1px solid rgba(255, 255, 255, 0.05);
+  box-shadow: 10px 0 30px rgba(0, 0, 0, 0.08);
+  font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1) !important;
+  border-radius: 0 1rem 1rem 0;
+  color: #94a3b8 !important;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column; /* make sidebar a flex container */
+  margin: 0 !important;
+  /* padding: 12px; */
+  padding: 12px 5px;
+}
+
+/* Inner container – takes all height and allows children to shrink */
+.sidebar-inner {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0; /* critical for flex child shrinking */
+}
+
+/* Brand Area – never shrink */
+.logoWrapper{
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  padding: 4px 10px 16px 10px;
+}
+.brand-icon {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  text-decoration: none !important;
+}
+
+.logo-icon {
+  width: 2.5rem;
+  height: 2.5rem;
+  background: linear-gradient(135deg, #3b82f6 0%, #8b5cf6 100%);
+  border-radius: 0.75rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #ffffff !important;
+  box-shadow: 0 4px 12px rgba(59, 130, 246, 0.3);
+}
+
+.logo-icon i {
+  animation: pulse-heart 2s infinite ease-in-out;
+}
+
+.logo-text {
+  font-size: 1.2rem;
+  font-weight: 800 !important;
+  background: linear-gradient(135deg, #ffffff 0%, #cbd5e1 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  letter-spacing: -0.02em;
+}
+
+/* Sidebar Search – never shrink */
+.sidebar-search-wrapper {
+  flex-shrink: 0;
+  background: inherit;
+  position: sticky;
+  top: 0;
+  z-index: 1020;
+  padding: 15px 10px 12px 10px;
+}
+
+#sidebar-search {
+  background: rgba(255, 255, 255, 0.05) url("../../../public/images/icons/search-icon.svg") no-repeat right center !important;
+  border: 1px solid rgba(255, 255, 255, 0.08) !important;
+  border-radius: 0.75rem !important;
+  color: #ffffff !important;
+  font-size: 0.85rem !important;
+  transition: all 0.2s ease !important;
+  padding: 10px 35px 10px 12px !important;
+}
+
+#sidebar-search::placeholder {
+  color: #64748b !important;
+}
+
+#sidebar-search:focus {
+  background: rgba(255, 255, 255, 0.08) url("../../../public/images/icons/search-icon.svg") no-repeat right center !important;
+  border-color: rgba(59, 130, 246, 0.5) !important;
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.15) !important;
+  outline: none !important;
+}
+
+
+.menu-list-wrapper {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0; /* allow shrinking below content height */
+  display: flex;
+}
+
+.menu-list {
+  flex: 1 1 auto;
+  min-height: 0;
+  height: 100%;
+  width: 100%;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding-left: 0 !important;
+  padding-right: 14px; /* reserve room so text never sits under the custom scrollbar */
+  list-style: none !important;
+  scrollbar-width: none; /* Firefox */
+  -ms-overflow-style: none; /* old Edge / IE */
+}
+
+.menu-list::-webkit-scrollbar {
+  display: none; /* Chrome / Safari / new Edge */
+}
+
+/* .menu-list li {
+  margin-bottom: 0.35rem;
+} */
+
+.custom-scrollbar-track {
+  position: absolute;
+  top: 0;
+  right: -6px;
+  width: 6px;
+  height: 100%;
+  background: rgba(255, 255, 255, 0.04);
+  border-radius: 10px;
+  cursor: default;
+  z-index: 5;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.15s ease;
+}
+
+.custom-scrollbar-track.visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.custom-scrollbar-thumb {
+  position: absolute;
+  left: 0;
+  width: 100%;
+  min-height: 32px;
+  background: linear-gradient(180deg, #3b82f6 0%, #6366f1 100%);
+  border-radius: 10px;
+  cursor: default;
+  touch-action: none;
+  will-change: transform;
+}
+
+.custom-scrollbar-track:hover .custom-scrollbar-thumb,
+.custom-scrollbar-thumb:hover {
+  background: linear-gradient(180deg, #2563eb 0%, #4f46e5 100%);
+}
+
+.custom-scrollbar-thumb.dragging,
+.custom-scrollbar-thumb:active {
+  cursor: default;
+  background: linear-gradient(180deg, #1d4ed8 0%, #4338ca 100%);
+}
+
+/* Base links styling */
+.m-link,
+.ms-link {
+  display: flex;
+  align-items: center;  
+  color: #94a3b8 !important;
+  text-decoration: none !important;
+  /* font-weight: 500 !important; */
+  font-size: 14px !important;
+  border-radius: 0.75rem !important;
+  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1) !important;
+  border: 1px solid transparent !important;
+  padding: 10px 8px !important;
+}
+
+.m-link i,
+.ms-link i {
+  color: #64748b !important;
+  transition: color 0.2s ease;
+  font-size: 15px !important;
+  margin-right: 8px;
+}
+
+/* Hover state */
+.m-link:hover,
+.ms-link:hover {
+  color: #ffffff !important;
+  background: rgba(255, 255, 255, 0.04) !important;
+  /* padding-left: 11px !important; */
+}
+
+.m-link:hover i,
+.ms-link:hover i {
+  color: #3b82f6 !important;
+}
+
+.m-link:hover .collapse-arro {
+  color: #ffffff !important;
+}
+
+/* Active links highlight */
+.ms-link.active,
+.m-link.active {
+  background: linear-gradient(135deg, #3b82f6 0%, #6366f1 100%) !important;
+  color: #ffffff !important;
+  font-weight: 500 !important;
+  box-shadow: 0 4px 15px -3px rgba(59, 130, 246, 0.4) !important;
+  border: 1px solid rgba(255, 255, 255, 0.1) !important;
+}
+
+.ms-link.active i,
+.m-link.active i {
+  color: #ffffff !important;
+}
+
+/* Submenu collapse arrows */
+.collapse-arrow {
+  color: #f1f1f1 !important;  
+  font-size: 1rem !important;
+  transition: transform 0.3s ease !important;
+}
+
+.m-link[aria-expanded="true"] .collapse-arrow {
+  transform: rotate(180deg) !important;
+  color: #3b82f6 !important;
+}
+
+.sidebar-mini .brand-icon .logo-text{
+  display: none;
+}
+
+.sidebar-mini .menu-list .m-link i {
+  font-size: 24px !important;
+}
+
+/* Sub-menus styling */
+.sub-menu {
+  list-style: none !important;
+  border-left: 1px solid rgba(255, 255, 255, 0.05);
+  margin: 4px 0px 8px 15px;
+  padding-left: 2px !important;
+}
+
+.sub-menu li {
+  margin-bottom: 0.15rem;
+}
+
+.sub-menu .ms-link {
+  /* padding: 0.5rem 0.75rem !important; */
+  font-size: 12px !important;
+  padding: 8px 8px !important;
+}
+
+.sidebar-mini-btn {
+  flex-shrink: 0;
+  background: rgba(255, 255, 255, 0.03) !important;
+  border-radius: 0.5rem !important;
+  border: 1px solid rgba(255, 255, 255, 0.05) !important;
+  transition: all 0.2s ease;
+  margin-top: auto;
+  padding: 2px 15px;
+  margin-top: 12px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+.sidebar-mini-btn:hover {
+  background: rgba(255, 255, 255, 0.06) !important;
+  color: #3b82f6 !important;
+}
+
+/* Pulse animation for logo heartbeat */
+@keyframes pulse-heart {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.15);
+  }
+}
+
+/* Skeleton Loading override */
+.bg-custom {
+  background-color: rgba(255, 255, 255, 0.06) !important;
+  opacity: 0.3;
+  animation: skeleton-loading 1.5s infinite ease-in-out;
+}
+
+.skeleton-icon {
+  width: 24px;
+  height: 24px;
+}
+
+.skeleton-text {
+  height: 14px;
+}
+
+@keyframes skeleton-loading {
+  0% {
+    opacity: 0.3;
+  }
+  50% {
+    opacity: 0.6;
+  }
+  100% {
+    opacity: 0.3;
+  }
+}
